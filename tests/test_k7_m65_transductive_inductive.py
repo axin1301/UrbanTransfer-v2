@@ -6,7 +6,7 @@ import pandas as pd
 import torch
 
 from urban_transfer.k7_m65_fit_only_neighborhood import fit_only_neighborhood
-from scripts.run_k7_m65_transductive_inductive_dev import build_arms
+from scripts.run_k7_m65_transductive_inductive_dev import build_arms,summarize,ARMS
 
 
 class DonorScopeTests(unittest.TestCase):
@@ -45,6 +45,20 @@ class DonorScopeTests(unittest.TestCase):
         after=fit_only_neighborhood(self.frame,changed,self.fit,k=2)
         torch.testing.assert_close(before[:6],after[:6],rtol=0,atol=0)
         torch.testing.assert_close(after[6:],torch.zeros_like(after[6:]))
+
+    def test_summary_accepts_resumed_csv_string_metrics(self):
+        metrics={}
+        for arm in ARMS:
+            metrics[arm]=[
+                {"partition":"dev_held_city_"+task,
+                 "n_rows":"10","mse_log1p":"1.250","pearson":"0.600",
+                 "mae_log1p":"0.900","mean_bias_log1p":"-0.100",
+                 "pred_std":"0.200","population_weight":"0.500"}
+                for task in ("population_count","food_accessibility")]
+        result=summarize(metrics)
+        self.assertEqual(len(result),6)
+        self.assertTrue(all(r["transductive_minus_arm_mse"]==0 for r in result))
+        self.assertTrue(all(r["transductive_minus_arm_pearson"]==0 for r in result))
 
     def test_arms_and_no_neighborhood(self):
         transductive=torch.ones((8,8))
