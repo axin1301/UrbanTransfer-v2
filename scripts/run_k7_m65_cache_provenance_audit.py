@@ -199,9 +199,9 @@ def run(args):
         "# M6.5 Qwen hidden & neighborhood provenance audit","",
         f"**Outcome:** {status}","",
         f"**FAIL:** {results_fail}  **REVIEW:** {review}","",
-        f"Manifest: \`{manifest_path}\`",
-        f"Hidden SQLite (read-only): \`{sqlite_path}\`",
-        f"Neighborhood cache (read-only): \`{neighbor_path}\`",
+        f"Manifest: `{manifest_path}`",
+        f"Hidden SQLite (read-only): `{sqlite_path}`",
+        f"Neighborhood cache (read-only): `{neighbor_path}`",
         "","| Check | Status | Detail |","|---|---|---|",
     ]
     for row in rows:
