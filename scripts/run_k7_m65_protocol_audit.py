@@ -38,6 +38,33 @@ def check(results,label,ok,details):
     return ok
 
 
+def historical_manifest_equivalent(recorded,new_manifest,old_root):
+    """Allow a moved manifest only when its saved JSON content matches.
+
+    The historic path must be contained in the declared read-only old
+    project, and the historic manifest must still exist. Fail closed if
+    either requirement is unmet; path similarity alone is insufficient.
+    """
+    historic=Path(recorded).resolve()
+    current=Path(new_manifest).resolve()
+    if historic==current:
+        return True,"exact current manifest path"
+    if not inside(historic,old_root):
+        return False,"recorded manifest is outside read-only historical root: "+str(historic)
+    if not historic.is_file():
+        return False,"historical manifest missing; cannot prove relocation equivalence: "+str(historic)
+    try:
+        old=json.loads(historic.read_text())
+        new=json.loads(current.read_text())
+    except (OSError,ValueError) as exc:
+        return False,"Cannot parse historical/current manifest: "+str(exc)
+    if old!=new:
+        differences=sorted(
+            k for k in set(old)|set(new) if old.get(k)!=new.get(k))
+        return False,"historical vs new manifest mismatch fields: "+repr(differences)
+    return True,"verified identical JSON at historic read-only manifest: "+str(historic)
+
+
 def audit(args):
     workspace=args.workspace.resolve()
     old=args.old_root.resolve()
@@ -92,17 +119,25 @@ def audit(args):
             "Need existing frozen Visual-only and M6.5 Final checkpoints")
     visual=torch.load(ref_checkpoint,map_location="cpu",weights_only=True)
     final=torch.load(final_checkpoint,map_location="cpu",weights_only=True)
-    check(results,"frozen_visual_baseline_signature",
-          visual.get("variant")=="visual_only" and
-          Path(visual["manifest_path"]).resolve()==manifest_path,
-          "visual_only.pt / full_manifest")
-    check(results,"m65_final_stage_and_split",
-          final["config"].get("stage")=="final" and
-          final["config"].get("source_train_sha256")==
-          hashlib.sha256(np.asarray(
-              train_ids,dtype=np.int64).tobytes()).hexdigest() and
-          Path(final["config"]["manifest"]).resolve()==manifest_path,
-          "source SHA256 and original manifest")
+    visual_manifest_ok,visual_details=historical_manifest_equivalent(
+        visual["manifest_path"],manifest_path,old)
+    final_manifest_ok,final_details=historical_manifest_equivalent(
+        final["config"]["manifest"],manifest_path,old)
+    train_hash=hashlib.sha256(
+        np.asarray(train_ids,dtype=np.int64).tobytes()).hexdigest()
+    check(results,"frozen_visual_variant",
+          visual.get("variant")=="visual_only",
+          "saved variant="+str(visual.get("variant")))
+    check(results,"frozen_visual_manifest_provenance",
+          visual_manifest_ok,visual_details)
+    check(results,"m65_final_stage",
+          final["config"].get("stage")=="final",
+          "saved stage="+str(final["config"].get("stage")))
+    check(results,"m65_final_source_train_sha256",
+          final["config"].get("source_train_sha256")==train_hash,
+          "exact source train index hash comparison")
+    check(results,"m65_final_manifest_provenance",
+          final_manifest_ok,final_details)
     frozen_equal=all(
         "base."+k in final["model"] and
         torch.equal(final["model"]["base."+k],v)
@@ -197,6 +232,9 @@ def audit(args):
         "are label-free. Manual provenance review is still needed.",
         "- Source-CSV imagery may be used transductively for neighborhood "
         "construction; specify this assumption in the evaluation protocol.",
+        "- Historical manifest relocation is accepted only if the previous "
+        "read-only manifest exists and parses as exactly the same JSON "
+        "as the current new manifest; a missing old manifest remains FAIL.",
         "- A PASS here is not authorization to open or repeatedly "
         "optimize against the independent official test.",
         "",
