@@ -69,12 +69,22 @@ def validate_dev_provenance(dev_dir,manifest_path,frame,splits,y,names):
         np.asarray(fit_ids,dtype=np.int64).tobytes()).hexdigest()
     stats=fit_source_moments(y,names,fit_ids)
     cfg=json.loads((dev_dir/"config.json").read_text())
+    # Historical DEV checkpoints store the OLD project's absolute manifest
+    # path. Relocation is valid only if the historical READ-ONLY manifest
+    # still exists and is exactly JSON-equivalent to the NEW manifest.
+    from scripts.run_k7_m65_protocol_audit import (
+        historical_manifest_equivalent,DEFAULT_OLD)
+    cfg_manifest_ok,cfg_manifest_detail=historical_manifest_equivalent(
+        cfg["manifest"],manifest_path,DEFAULT_OLD)
+    if not cfg_manifest_ok:
+        raise ValueError("DEV config manifest provenance mismatch: "+
+                         cfg_manifest_detail)
     if (cfg.get("stage")!="dev" or
-        Path(cfg["manifest"]).resolve()!=manifest_path.resolve() or
         cfg["source_train_sha256"]!=source_hash or
         cfg["held_source_cities"]!=cities or
         int(cfg["k"])!=8):
-        raise ValueError("Dev city split or source-only manifest mismatch")
+        raise ValueError("Dev city split or source-only manifest mismatch "
+                         "(stage/source SHA256/held cities/k)")
     saved=torch.load(dev_dir/"m65.pt",
                      map_location="cpu",weights_only=True)
     if saved["config"]!={key:cfg[key] for key in saved["config"]}:
@@ -83,10 +93,13 @@ def validate_dev_provenance(dev_dir,manifest_path,frame,splits,y,names):
         raise ValueError("Dev training moments mismatch")
     anchor=torch.load(dev_dir/"dev_visual_anchor.pt",
                       map_location="cpu",weights_only=True)
-    if (anchor["signature"]["train_hash"]!=source_hash or
-        Path(anchor["signature"]["manifest"]).resolve()!=
-        manifest_path.resolve()):
-        raise ValueError("Dev anchor source city split mismatch")
+    anchor_manifest_ok,anchor_detail=historical_manifest_equivalent(
+        anchor["signature"]["manifest"],manifest_path,DEFAULT_OLD)
+    if not anchor_manifest_ok:
+        raise ValueError("DEV anchor manifest provenance mismatch: "+
+                         anchor_detail)
+    if anchor["signature"]["train_hash"]!=source_hash:
+        raise ValueError("Dev anchor source city split SHA256 mismatch")
     for name,value in anchor["model"].items():
         if not torch.equal(saved["model"]["base."+name],value):
             raise ValueError("M6.5 student does not contain original dev anchor")
