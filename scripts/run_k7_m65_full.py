@@ -119,6 +119,9 @@ def train_neighbor_student(model,x,ctx,neighborhood,y,names,train_ids,stats,
     params=[p for p in model.parameters() if p.requires_grad]
     optimizer=torch.optim.AdamW(params,lr=.001,weight_decay=1e-4)
     rng=torch.Generator().manual_seed(42)
+    # Optional instrumentation: M65_PROFILE_BATCHES=5 measures SQLite,
+    # CPU->GPU transfer and GPU work without modifying model or optimizer.
+    profile_n=max(0,int(os.environ.get("M65_PROFILE_BATCHES","0")))
     first_epoch=0
     if checkpoint.is_file():
         saved=torch.load(checkpoint,map_location="cpu",weights_only=True)
@@ -142,6 +145,10 @@ def train_neighbor_student(model,x,ctx,neighborhood,y,names,train_ids,stats,
         total=0.
         count=0
         for start in range(0,len(order),args.batch_size):
+            profile_this=profile_n>0 and start//args.batch_size<profile_n
+            if profile_this and device.type=="cuda":
+                torch.cuda.synchronize(device)
+            profile_start=time.monotonic()
             chosen=order[start:start+args.batch_size]
             ix=train_ids[chosen.numpy()]
             v=x[ix].to(device)
@@ -149,8 +156,12 @@ def train_neighbor_student(model,x,ctx,neighborhood,y,names,train_ids,stats,
             nb=neighborhood[ix].to(device)
             labels_batch=labels[chosen].to(device)
             yy=target[chosen].to(device)
+            pre_token=time.monotonic()
             source_h,pop_h,food_h,edu_h=load_training_tokens(
                 cache,ix,names,device)
+            if profile_this and device.type=="cuda":
+                torch.cuda.synchronize(device)
+            after_token=time.monotonic()
             optimizer.zero_grad(set_to_none=True)
             pred,w,task,fused,baseline,delta=model(
                 v,geo,source_h,nb,return_aux=True)
@@ -167,6 +178,17 @@ def train_neighbor_student(model,x,ctx,neighborhood,y,names,train_ids,stats,
             loss.backward()
             torch.nn.utils.clip_grad_norm_(params,2.)
             optimizer.step()
+            if profile_this and device.type=="cuda":
+                torch.cuda.synchronize(device)
+            after_step=time.monotonic()
+            if profile_this:
+                print(f"[m65-profile] epoch={epoch+1} "
+                      f"batch={start//args.batch_size+1} "
+                      f"other_cpu_and_transfer_s={pre_token-profile_start:.3f} "
+                      f"sqlite_tokens_and_h2d_s={after_token-pre_token:.3f} "
+                      f"model_forward_backward_step_s={after_step-after_token:.3f} "
+                      f"total_s={after_step-profile_start:.3f}",
+                      flush=True)
             total+=float(loss.detach().cpu())
             count+=1
             batch=(start//args.batch_size)+1
