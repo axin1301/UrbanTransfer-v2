@@ -42,7 +42,24 @@ git pull --ff-only origin main
 python -m unittest discover -s tests -p 'test_k7_multi_indicator_source_dev.py' -v
 \`\`\`
 
-## 2. First run: S2 versus S3 on source-city held tasks
+## 2. Preflight on CPU (no new files)
+
+```bash
+python -u scripts/run_k7_multi_indicator_source_dev.py \
+  --preflight --stage source --device cpu \
+  --full-dir runs/k7/m62_full_seed42 \
+  --dev-dir runs/k7/m65_neighborhood_dev_seed42 \
+  --neighbor-cache runs/k7/m65_neighbors_k8.pt \
+  --text-cache-dir runs/ktrans_text \
+  --output runs/k7/multi_indicator_s2_s3_source_seed42
+```
+
+This checks existing data/cache/text paths and the source-fit/held-city
+Nightlight row counts without training, creating outputs or reading
+Education outcomes. Stop if preflight fails; do not regenerate any
+read-only old caches.
+
+## 3. First GPU run: S2 versus S3 on source-city held tasks
 
 Run this in an allocated GPU terminal (on ROCm PyTorch, \`cuda\` is correct).
 
@@ -70,7 +87,7 @@ Output:
 Each arm saves a checkpoint every epoch, automatically resumes from
 the last completed epoch and skips completed arms.
 
-## 3. Second run: pseudo-zero-shot Digital indicator (optional, later)
+## 4. Second run: pseudo-zero-shot Digital indicator (optional, later)
 
 This runs the same source-supervised S2 and S3 setup but additionally
 treats \`digital_total_cell_intensity\` as a **held proxy indicator**:
