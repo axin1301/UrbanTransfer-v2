@@ -137,11 +137,13 @@ def load_frozen_text(root):
             raise FileNotFoundError("Qwen3 task-vector cache missing at both "+
                                     str(root)+" and "+str(fallback))
         root=fallback
+    selected_cache=cache_path(root,model_id,"short",task_texts("short"))
     vectors=qwen_task_vectors(root=root,only_cached=True,profile="short")
     required=set((*CORE,EXTRA,*PROXIES))
     if not required<=set(vectors):
         raise ValueError("Qwen3 text cache does not include required tasks")
-    return {t:F.normalize(vectors[t].float(),dim=0) for t in required}
+    return ({t:F.normalize(vectors[t].float(),dim=0) for t in required},
+            selected_cache.resolve())
 
 
 def train_arm(arm,path,signature,core,extra,names,x,geo,nb,text,y,
@@ -269,6 +271,13 @@ def main():
         Path(manifest["image_root"]),Path(manifest["feature_dir"]),
         manifest["remoteclip_model"])
     splits=validate_full(frame,manifest)
+    # The shared tensor cache contains all six labels because it predates
+    # this experiment. Redact Education labels in memory immediately:
+    # no optimizer, metric, scale or diagnostic can access them.
+    y=y.clone()
+    education_ids=np.flatnonzero(
+        frame.indicator_column.astype(str).to_numpy()=="education_accessibility")
+    y[torch.as_tensor(education_ids,dtype=torch.long)]=float("nan")
     _,core,held,cities,_=validate_dev_provenance(
         args.dev_dir,manifest_path,frame,splits,y,names)
     extra,extra_held=extra_indices(frame,core,held,EXTRA)
@@ -287,11 +296,15 @@ def main():
     if nb_saved.get("metadata")!=expected:
         raise ValueError("Neighborhood cache provenance mismatch")
     nb=nb_saved["context"]
-    text=load_frozen_text(args.text_cache_dir)
+    text,text_file=load_frozen_text(args.text_cache_dir)
     config={"schema":"multi_indicator_shared_task_conditioned_v1",
             "stage":args.stage,
             "proxy_held":args.proxy_held if args.stage=="pseudo" else None,
-            "manifest_sha256":h,"neighbor_sha256":hashlib.sha256(
+            "manifest_sha256":h,
+            "text_cache_path":str(text_file),
+            "text_cache_sha256":hashlib.sha256(
+                text_file.read_bytes()).hexdigest(),
+            "neighbor_sha256":hashlib.sha256(
                 cache_path_.read_bytes()).hexdigest(),
             "core_fit_sha256":hashlib.sha256(core.tobytes()).hexdigest(),
             "extra_fit_sha256":hashlib.sha256(extra.tobytes()).hexdigest(),
