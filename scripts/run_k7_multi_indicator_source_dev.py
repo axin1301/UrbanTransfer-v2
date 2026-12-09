@@ -238,6 +238,8 @@ def train_arm(arm,path,signature,core,extra,names,x,geo,nb,text,y,
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--preflight",action="store_true",
+                   help="Validate existing caches and split counts without writing/training")
     p.add_argument("--stage",choices=("source","pseudo"),default="source")
     p.add_argument("--proxy-held",choices=PROXIES,default=PROXIES[0])
     p.add_argument("--full-dir",type=Path,
@@ -297,6 +299,21 @@ def main():
         raise ValueError("Neighborhood cache provenance mismatch")
     nb=nb_saved["context"]
     text,text_file=load_frozen_text(args.text_cache_dir)
+    if args.preflight:
+        print("[multi-preflight] PASS fixed original source-city DEV split")
+        print(f"[multi-preflight] source_fit={len(core)} source_held={len(held)} "
+              f"nightlight_fit={len(extra)} nightlight_held={len(extra_held)}")
+        print(f"[multi-preflight] frozen_visual={tuple(x.shape)} "
+              f"frozen_neighbor={tuple(nb.shape)} "
+              f"text_dim={len(next(iter(text.values())))}")
+        print(f"[multi-preflight] Qwen3 text cache={text_file}")
+        if args.stage=="pseudo":
+            print(f"[multi-preflight] proxy_held_task={args.proxy_held} "
+                  f"proxy_eval_rows={len(proxy_held)} "
+                  "proxy_fit_labels_used=0")
+        print("[multi-preflight] no model training, no outputs written, "
+              "Education outcomes redacted",flush=True)
+        return
     config={"schema":"multi_indicator_shared_task_conditioned_v1",
             "stage":args.stage,
             "proxy_held":args.proxy_held if args.stage=="pseudo" else None,
