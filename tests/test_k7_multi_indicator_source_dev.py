@@ -11,15 +11,15 @@ from scripts.run_k7_multi_indicator_source_dev import (
 class MultiIndicatorTests(unittest.TestCase):
     def setUp(self):
         self.df=pd.DataFrame({
-            "city":["A","A","A","A","B","B","B","B","C","C","C"],
-            "image_name":["x","y","x","y","z","z","w","w","h","h","h"],
+            "city":["A","A","A","A","B","B","B","B","C","C","C","C"],
+            "image_name":["x","y","x","y","z","z","w","w","h","h","h","h2"],
             "indicator_column":[
                 "population_count","food_accessibility",
                 "nighttime_light_intensity","nighttime_light_intensity",
                 "population_count","nighttime_light_intensity",
                 "food_accessibility","nighttime_light_intensity",
                 "population_count","nighttime_light_intensity",
-                "digital_total_cell_intensity"]})
+                "digital_total_cell_intensity","nighttime_light_intensity"]})
         self.fit=np.asarray([0,1,4,6],dtype=np.int64)
         self.held=np.asarray([8],dtype=np.int64)
 
@@ -27,7 +27,7 @@ class MultiIndicatorTests(unittest.TestCase):
         fit,held=extra_indices(self.df,self.fit,self.held,
                                "nighttime_light_intensity")
         self.assertEqual(fit.tolist(),[2,3,5,7])
-        self.assertEqual(held.tolist(),[9])
+        self.assertEqual(held.tolist(),[9,11])
         self.assertFalse(set(fit)&set(held))
 
     def test_proxy_never_in_training_stats(self):
