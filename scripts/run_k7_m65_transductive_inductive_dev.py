@@ -75,10 +75,10 @@ def summarize(arm_metrics):
                 "bias":float(row["mean_bias_log1p"]),
                 "pred_std":float(row["pred_std"]),
                 "population_weight":float(row["population_weight"]),
-                "transductive_minus_arm_mse":float(real["mse_log1p"]-
-                                            row["mse_log1p"]),
-                "transductive_minus_arm_pearson":float(real["pearson"]-
-                                                row["pearson"]),
+                "transductive_minus_arm_mse":(
+                    float(real["mse_log1p"])-float(row["mse_log1p"])),
+                "transductive_minus_arm_pearson":(
+                    float(real["pearson"])-float(row["pearson"])),
             })
     return output
 
