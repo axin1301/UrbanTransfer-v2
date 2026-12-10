@@ -4,9 +4,9 @@ All three arms use SAME freshly constructed trainable initial weights,
 identical saved source-only DEV visual anchor, fixed city-held source
 partition, 20 epochs, seed42 batch order and training losses.
 Each arm trains independently. Existing M6.5 outputs are never altered.
-Only source held-city Pop/Food labels are evaluated. Both arms use
+Only source held-city Pop/Food labels are evaluated. All arms use
 IDENTICAL same-city transductive source-CSV imagery and frozen K8
-neighbors; adaptive arm additionally sees K1/K4 unlabeled aggregates.
+neighbors; the two multiscale arms additionally see K1/K4 aggregates.
 Original own RemoteCLIP/geo and frozen Qwen token inputs remain.
 No target Education outcomes, no official test file access.
 """
@@ -296,14 +296,14 @@ def main():
                 f"{row['fixed_minus_arm_pearson']:+.3f} |")
         lines.extend([
             "",
-            "MSE fixed-minus-arm: positive means semantic multiscale improves.",
-            "Pearson fixed-minus-arm: negative means semantic multiscale improves.",
+            "MSE fixed-minus-arm: positive means that arm beats fixed K8.",
+            "Pearson fixed-minus-arm: negative means that arm beats fixed K8.",
             "Fixed vs multiscale changes K1/K4 features and adds gate params. "
             "Within multiscale, blind vs semantic has IDENTICAL parameter "
             "count and inputs; only the semantic input to the spatial "
             "scale gate is zeroed in the blind arm. Downstream task "
             "conditioning remains fully active in ALL arms.",
-            "The same K8 tensor is used without modification in both models.",
+            "The same K8 tensor is used without modification in all arms.",
             "Both see transductive unlabeled physical tiles from source CSV; "
             "this is NOT a strictly inductive unseen-city protocol.",
             "Education labels are redacted; no target or official-test scoring.",
