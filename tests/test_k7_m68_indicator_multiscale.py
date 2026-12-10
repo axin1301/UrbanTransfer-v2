@@ -13,7 +13,8 @@ from urban_transfer.k7_m65_neighborhood import (
 from urban_transfer.k7_m65_neighborhood_student import (
     NeighborhoodCityIndicatorResidual)
 from urban_transfer.k7_m68_indicator_multiscale import (
-    FixedK8FromMultiscale,IndicatorMultiscaleNeighborhood)
+    FixedK8FromMultiscale,IndicatorMultiscaleNeighborhood,
+    IndicatorBlindMultiscale)
 from urban_transfer.k7_m68_multiscale_cache import multiscale_neighbor_cache
 from scripts.run_k7_m68_semantic_multiscale_dev import summarize,ARMS
 
@@ -75,6 +76,29 @@ class IndicatorMultiscaleTests(unittest.TestCase):
             self.visual,self.geo,alternate,self.packed)
         self.assertGreater(torch.max(torch.abs(first-second)).item(),1e-7)
 
+    def test_blind_gate_has_same_parameters_and_ignores_task_in_scale_choice(self):
+        semantic=IndicatorMultiscaleNeighborhood(8,12,**self.kw)
+        blind=IndicatorBlindMultiscale(8,12,**self.kw)
+        blind.load_state_dict(semantic.state_dict(),strict=True)
+        self.assertEqual(sum(p.numel() for p in blind.parameters()),
+                         sum(p.numel() for p in semantic.parameters()))
+        alternate=self.tokens.clone()
+        alternate[:,2:,0]+=5.
+        with torch.no_grad():
+            # Configure nonzero scale scoring to test semantic ablation.
+            for model in (blind,semantic):
+                model.spatial_scale_score[1].weight.zero_()
+                model.spatial_scale_score[1].bias.zero_()
+                model.spatial_scale_score[1].weight[0,16]=1.
+                model.spatial_scale_score[-1].weight.zero_()
+                model.spatial_scale_score[-1].weight[0,0]=1.
+                model.spatial_scale_score[-1].bias.zero_()
+        _,_,a=blind.spatial_weights(
+            self.visual,self.geo,self.tokens,self.packed)
+        _,_,b=blind.spatial_weights(
+            self.visual,self.geo,alternate,self.packed)
+        self.assertTrue(torch.equal(a,b))
+
     def test_multiscale_k8_slice_equal_original_cache(self):
         frame=pd.DataFrame({
             "city":["A","A","A","B","B"],
@@ -109,7 +133,7 @@ class IndicatorMultiscaleTests(unittest.TestCase):
                  "pred_std":"0.200","population_weight":"0.500"}
                 for task in ("population_count","food_accessibility")]
         result=summarize(metrics)
-        self.assertEqual(len(result),4)
+        self.assertEqual(len(result),6)
         self.assertTrue(all(x["fixed_minus_arm_mse"]==0 for x in result))
 
 
