@@ -2,7 +2,7 @@
 
 ## Research question and controlled baseline
 
-Does conditioning spatial context on the **indicator's frozen Qwen2.5-VL
+Does conditioning spatial context on the **indicator's cached Qwen2.5-VL
 Definition+Relation hidden tokens** improve held-source-city Population
 and Food generalization, compared with the original fixed K=8 M6.5
 spatial branch?
@@ -11,7 +11,7 @@ spatial branch?
 already frozen M6.5 Final v1.** Never use Education outcome labels for
 training, model selection or scoring here. Official test is sealed.
 
-Two arms, each independently trained for 20 epochs:
+Three arms, each independently trained for 20 epochs:
 
 - \`fixed_k8\`: **exact original M6.5** computation, with unchanged K8
   neighbor slice and original visual-only frozen anchor.
@@ -25,10 +25,12 @@ batch permutations, source train moments, loss weights, checkpoint
 frequency, 256 batch size, seed 42, original frozen DEV visual anchor
 and initial values for every parameter present in both architectures.
 
-The new multi-scale branch has **additional trainable parameters**, so
-this is a coherent module comparison, not a pure one-parameter semantic
-causal effect. It also receives additional K1/K4 frozen context;
-this is explicitly NOT a semantic-versus-nonsemantic attention ablation.
+The new multi-scale branch has **additional trainable parameters**
+relative to fixed K8, so the fixed-versus-multiscale contrast is a
+combined module intervention. Importantly, `multiscale_blind` and
+`semantic_multiscale` have **identical parameters and input tensors**:
+the only difference is whether task semantics are exposed to the
+spatial scale gate. All other semantic modules remain active.
 
 ## Module
 
