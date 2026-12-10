@@ -57,12 +57,18 @@ class IndicatorMultiscaleTests(unittest.TestCase):
         with torch.no_grad():
             # Activate a task-dependent scale selection using existing
             # module weights; no indicator labels or IDs provided.
-            for p in model.spatial_scale_score.parameters():
-                p.fill_(.02)
-            model.spatial_null_score[-1].weight.fill_(.05)
+            model.spatial_scale_score[1].weight.zero_()
+            model.spatial_scale_score[1].bias.zero_()
+            model.spatial_scale_score[1].weight[0,16]=1.
+            model.spatial_scale_score[-1].weight.zero_()
+            model.spatial_scale_score[-1].weight[0,0]=1.
+            model.spatial_scale_score[-1].bias.zero_()
+            model.spatial_null_score[-1].weight.zero_()
             model.spatial_null_score[-1].bias.zero_()
         alternate=self.tokens.clone()
-        alternate[:,2:,:]+=3.
+        # Change only a semantic channel: shifting all channels would be
+        # erased by token LayerNorm and is not a valid conditioning test.
+        alternate[:,2:,0]+=5.
         _,_,first=model.spatial_weights(
             self.visual,self.geo,self.tokens,self.packed)
         _,_,second=model.spatial_weights(
