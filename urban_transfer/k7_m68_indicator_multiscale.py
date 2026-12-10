@@ -50,6 +50,9 @@ class IndicatorMultiscaleNeighborhood(NeighborhoodCityIndicatorResidual):
         nn.init.zeros_(self.spatial_null_score[-1].weight)
         nn.init.zeros_(self.spatial_null_score[-1].bias)
 
+    def _spatial_task(self,task):
+        return task
+
     def spatial_weights(self,visual,context,tokens,neighborhood):
         dim=self.neighborhood_dim
         if (visual.ndim!=2 or context.shape!=(len(visual),4)
@@ -65,12 +68,13 @@ class IndicatorMultiscaleNeighborhood(NeighborhoodCityIndicatorResidual):
         # [B,3,D] -> [B,3,H]; no source task ID or labels supplied.
         scales=neighborhood.float().reshape(len(visual),3,dim)
         embedded=self.neighborhood_encoder(scales)
-        task_b=task[:,None,:].expand_as(embedded)
+        spatial_task=self._spatial_task(task)
+        task_b=spatial_task[:,None,:].expand_as(embedded)
         local_b=local[:,None,:].expand_as(embedded)
         scores=self.spatial_scale_score(
             torch.cat((local_b,task_b,embedded),dim=-1)).squeeze(-1)
         null=self.spatial_null_score(
-            torch.cat((local,task),dim=-1))
+            torch.cat((local,spatial_task),dim=-1))
         weights=torch.softmax(torch.cat((scores,null),dim=1),dim=1)
         nearby=(weights[:,:3,None]*embedded).sum(dim=1)
         gate=self.neighborhood_gate(torch.cat((local,nearby),dim=-1))
@@ -90,3 +94,14 @@ class IndicatorMultiscaleNeighborhood(NeighborhoodCityIndicatorResidual):
         fused=self.fusion(torch.cat(
             (city,task,attended,self.global_visual(global_visual)),dim=-1))
         return torch.cat((city,task,fused),dim=-1),city,task,fused,attended
+
+
+class IndicatorBlindMultiscale(IndicatorMultiscaleNeighborhood):
+    """Same multi-scale architecture/parameters, but no semantic spatial gate.
+
+    All downstream City×Indicator cross-attention and source task heads
+    still receive semantic tokens. This only ablates semantic influence
+    on choosing a spatial scale, not semantic influence everywhere.
+    """
+    def _spatial_task(self,task):
+        return torch.zeros_like(task)
