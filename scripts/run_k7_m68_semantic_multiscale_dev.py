@@ -34,11 +34,12 @@ from urban_transfer.k7_feature_cache import read_tensor_cache
 from urban_transfer.k7_m1_knowledge import TRAIN_TASKS
 from urban_transfer.k7_m65_neighborhood import load_or_build_neighborhood
 from urban_transfer.k7_m68_indicator_multiscale import (
-    FixedK8FromMultiscale,IndicatorMultiscaleNeighborhood)
+    FixedK8FromMultiscale,IndicatorMultiscaleNeighborhood,
+    IndicatorBlindMultiscale)
 from urban_transfer.k7_m68_multiscale_cache import multiscale_neighbor_cache
 
 
-ARMS=("fixed_k8","semantic_multiscale")
+ARMS=("fixed_k8","multiscale_blind","semantic_multiscale")
 
 
 def summarize(arm_metrics):
@@ -146,7 +147,7 @@ def main():
         raise AssertionError("M6.8 K8 slice differs from original M6.5 K8")
 
     run_config={
-        "protocol":"m68_fixed_k8_vs_semantic_multiscale_dev_v1",
+        "protocol":"m68_fixed_blind_semantic_multiscale_dev_v1",
         "manifest":str(manifest_path),
         "source_train_sha256":source_sha,
         "held_source_sha256":held_sha,
@@ -166,7 +167,7 @@ def main():
         "official_test_labels_used":False,
         "neighborhood_scope":"all source_csv unlabeled same-city tiles",
         "scales":[1,4,8],"semantic_null_neighbor":True,
-        "change":"Only spatial scale selection conditioned on task semantics",
+        "change":"Spatial scale selection; semantic-blind equal-parameter control",
         "frozen_visual_anchor_unchanged":True,
         "fixed_source_stats":True,
     }
@@ -227,8 +228,9 @@ def main():
             torch.set_rng_state(cpu_state.clone())
             if gpu_state is not None:
                 torch.cuda.set_rng_state(gpu_state.clone(),device=device)
-            klass=(FixedK8FromMultiscale if arm=="fixed_k8"
-                   else IndicatorMultiscaleNeighborhood)
+            klass={"fixed_k8":FixedK8FromMultiscale,
+                   "multiscale_blind":IndicatorBlindMultiscale,
+                   "semantic_multiscale":IndicatorMultiscaleNeighborhood}[arm]
             model=klass(
                 x.shape[-1],first.shape[-1],hidden=128,heads=4,
                 group_counts=tuple(manifest["group_counts"]),
@@ -272,9 +274,10 @@ def main():
         results=summarize(arm_metrics)
         write_csv(a.output/"SUMMARY.csv",results)
         lines=[
-            "# M6.8: fixed K8 vs indicator-conditioned multiscale",
+            "# M6.8: fixed K8 vs semantic-blind vs indicator-conditioned multiscale",
             "",
-            "Paired original M6.5 model versus new semantic spatial gate. "
+            "Paired original M6.5, equal-parameter semantics-blind multi-scale "
+            "and semantics-conditioned multi-scale spatial gate. "
             "Frozen anchor, shared parameter initialization, source-only "
             "training labels, split, epochs, batch order, losses and "
             "output source moments are unchanged. Only the spatial branch "
@@ -295,9 +298,11 @@ def main():
             "",
             "MSE fixed-minus-arm: positive means semantic multiscale improves.",
             "Pearson fixed-minus-arm: negative means semantic multiscale improves.",
-            "Important: multiscale has additional trainable spatial-gate "
-            "parameters and K1/K4 features. This compares a coherent spatial "
-            "module, not a pure semantic-only intervention.",
+            "Fixed vs multiscale changes K1/K4 features and adds gate params. "
+            "Within multiscale, blind vs semantic has IDENTICAL parameter "
+            "count and inputs; only the semantic input to the spatial "
+            "scale gate is zeroed in the blind arm. Downstream task "
+            "conditioning remains fully active in ALL arms.",
             "The same K8 tensor is used without modification in both models.",
             "Both see transductive unlabeled physical tiles from source CSV; "
             "this is NOT a strictly inductive unseen-city protocol.",
