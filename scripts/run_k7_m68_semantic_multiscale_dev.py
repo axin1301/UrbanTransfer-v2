@@ -112,7 +112,7 @@ def main():
     if a.output.resolve() in (a.dev_dir.resolve(),a.full_dir.resolve()):
         raise ValueError("Paired output must not overwrite input dirs")
     if (a.output/"SUMMARY.csv").exists():
-        print(f"[m68]" ALREADY COMPLETE {a.output}",flush=True)
+        print(f"[m68] ALREADY COMPLETE {a.output}",flush=True)
         return
 
     manifest_path=(a.full_dir/"full_manifest.json").resolve()
@@ -217,7 +217,7 @@ def main():
                 import csv
                 with finished.open(newline="") as handle:
                     arm_metrics[arm]=list(csv.DictReader(handle))
-                print(f"[m65-scope] HIT completed arm={arm}",flush=True)
+                print(f"[m68] HIT completed arm={arm}",flush=True)
                 continue
             if out.exists() and any(out.iterdir()) and not checkpoint.is_file():
                 raise FileExistsError(
@@ -239,7 +239,7 @@ def main():
             for parameter in model.base.parameters():
                 parameter.requires_grad_(False)
             signature={"arm":arm,**run_config}
-            print(f"[m65-scope] START arm={arm} "
+            print(f"[m68] START arm={arm} "
                   f"train={len(fit_ids)} held={len(held_ids)}",
                   flush=True)
             train_neighbor_student(
@@ -256,7 +256,7 @@ def main():
                     cache,a.batch_size,device)
                 result["model"]="m68_"+arm
                 metrics.append(result)
-                print(f"[m65-scope] {arm:10s} {task:20s} "
+                print(f"[m68] {arm:10s} {task:20s} "
                       f"MSE={result['mse_log1p']:.3f} "
                       f"Pearson={result['pearson']:.3f} "
                       f"bias={result['mean_bias_log1p']:+.3f}",
@@ -306,7 +306,7 @@ def main():
             "not independent generalization evidence.",
         ])
         (a.output/"REPORT.md").write_text("\n".join(lines)+"\n")
-        print(f"[m65-scope] COMPLETE {a.output}",flush=True)
+        print(f"[m68] COMPLETE {a.output}",flush=True)
     finally:
         store.close()
 
