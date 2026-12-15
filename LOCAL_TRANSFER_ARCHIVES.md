@@ -38,7 +38,15 @@ migration validation**; merely unpacking this tar is not sufficient.
 - \`upstream/remoteclip_features/\`: original RemoteCLIP SQLite and
   associated feature files in OLD \`runs/m3_features\`
 
-The raw input tar can be very large. Tar archives are **uncompressed**
+Even source-CSV referenced imagery can still be large; inspect
+`--dry-run` before deciding to download it. The original 1.5 TiB
+estimate included the **whole** image tree and **whole** historical
+feature directory; that is not the default anymore.
+
+Optional experiment output directories are excluded from direct archive
+by default; use `--include-experiments` to include them.
+
+Tar archives are **uncompressed**
 on purpose: source images may already be compressed and gzip would
 add expensive HPC CPU time. The packer streams source bytes without
 first copying them to a staging directory. Raw source directories are
@@ -50,7 +58,13 @@ not modified.
 cd /scratch/project_462001808/xiyanxin/UrbanMoE/UrbanTransfer-v2
 git pull --ff-only origin main
 
-# Verify paths and rough size first; no archive files created
+# First locate the size culprit without scanning every source-CSV image:
+du -sh /pfs/lustref1/flash/project_462001391/xiyanxin/Urban_experience/output_files
+du -sh /pfs/lustrep4/scratch/project_462001163/xiyanxin/UrbanMoE/UrbanTransfer-v2/runs/m3_features
+ls -lh /pfs/lustrep4/scratch/project_462001163/xiyanxin/UrbanMoE/UrbanTransfer-v2/runs/m3_features/remoteclip_features.sqlite3
+
+# Verify REVISED, more selective raw scope (resolves CSV image paths).
+# Metadata-only; does not open image pixels or create archives.
 python -u scripts/pack_local_transfer_archives.py --mode both --dry-run
 
 # Package direct algorithm inputs first (one tar)
