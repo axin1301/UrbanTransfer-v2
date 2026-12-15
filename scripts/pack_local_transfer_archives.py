@@ -16,6 +16,13 @@ import tarfile
 import time
 from pathlib import Path
 
+# This script is invoked as "python scripts/...", which otherwise sets
+# sys.path[0] to scripts/ and hides the sibling urban_transfer package.
+# Import from the selected project root, not the current shell directory.
+SCRIPT_REPO_ROOT=Path(__file__).resolve().parents[1]
+if str(SCRIPT_REPO_ROOT) not in sys.path:
+    sys.path.insert(0,str(SCRIPT_REPO_ROOT))
+
 NEW=Path("/scratch/project_462001808/xiyanxin/UrbanMoE/UrbanTransfer-v2")
 OLD=Path("/pfs/lustrep4/scratch/project_462001163/xiyanxin/UrbanMoE/UrbanTransfer-v2")
 CSV=Path("/pfs/lustrep4/scratch/project_462001391/xiyanxin/Urban_experience/codes_BaseStation/city_indicator_splits/train.csv")
