@@ -116,10 +116,17 @@ def referenced_images(source_csv,image_root):
 
 def make_entries(args,mode):
     roots={"new":args.new_root,"old":args.old_root}
-    if mode=="direct":
+    if mode=="hidden":
+        src=args.new_root/"runs/k7/m62_full_seed42/hidden.sqlite3"
+        if not src.is_file():
+            raise FileNotFoundError("Qwen hidden cache missing: "+str(src))
+        entries=[("cache/hidden.sqlite3",src)]
+    elif mode=="direct":
         entries=[]
         missing=[]
         for arc,which,rel in DIRECT_REQUIRED:
+            if args.exclude_hidden and arc=="cache/hidden.sqlite3":
+                continue
             src=roots[which]/rel
             if src.is_file():
                 entries.append((arc,src))
@@ -300,8 +307,10 @@ def main():
     parser.add_argument("--source-csv",type=Path,default=CSV)
     parser.add_argument("--image-root",type=Path,default=IMAGES)
     parser.add_argument("--out-dir",type=Path,default=Path("transfer_archives"))
-    parser.add_argument("--mode",choices=("direct","raw","both"),default="both")
+    parser.add_argument("--mode",choices=("direct","raw","hidden","both"),default="both")
     parser.add_argument("--dry-run",action="store_true")
+    parser.add_argument("--exclude-hidden",action="store_true",
+                        help="Omit Qwen2.5-VL hidden.sqlite3 from direct algorithm archive")
     parser.add_argument("--include-experiments",action="store_true",
                         help="Include optional experiment output folders in direct archive")
     parser.add_argument("--raw-images",choices=("referenced","all","none"),
@@ -322,6 +331,8 @@ def main():
         parser.error("--split-gib must be nonnegative")
     if not args.new_root.is_dir():
         parser.error("NEW project root not found")
+    if args.exclude_hidden and args.mode not in ("direct","both"):
+        parser.error("--exclude-hidden applies only to direct / both")
     for mode in ("direct","raw") if args.mode=="both" else (args.mode,):
         build(args,mode)
 
