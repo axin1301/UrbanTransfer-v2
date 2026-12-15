@@ -122,6 +122,8 @@ def make_entries(args,mode):
             raise FileNotFoundError(
                 "Missing REQUIRED algorithm input files:\n"+"\n".join(missing))
         for arc,which,rel in DIRECT_OPTIONAL:
+            if arc.startswith("experiments/") and not args.include_experiments:
+                continue
             src=roots[which]/rel
             if src.exists():
                 entries.append((arc,src))
@@ -293,6 +295,8 @@ def main():
     parser.add_argument("--out-dir",type=Path,default=Path("transfer_archives"))
     parser.add_argument("--mode",choices=("direct","raw","both"),default="both")
     parser.add_argument("--dry-run",action="store_true")
+    parser.add_argument("--include-experiments",action="store_true",
+                        help="Include optional experiment output folders in direct archive")
     parser.add_argument("--raw-images",choices=("referenced","all","none"),
                         default="referenced",
                         help="Default only unique physical images referenced by train.csv")
