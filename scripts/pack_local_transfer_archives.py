@@ -69,6 +69,44 @@ def tracked_code(root):
     return sorted(paths)
 
 
+
+def referenced_images(source_csv,image_root):
+    """Only physical tiles referenced by train.csv; no full output_files tree.
+
+    Reuse the production ImageUrbanDataset image resolver, deduplicate
+    across indicators, preserve relative location under image_root.
+    This is metadata traversal only; image pixels are never loaded.
+    """
+    from urban_transfer.data_m1 import ImageUrbanDataset
+    dataset=ImageUrbanDataset(str(source_csv),str(image_root),
+                              partition="eval")
+    df=dataset.df
+    used=set()
+    entries=[]
+    root=image_root.resolve()
+    for i,row in enumerate(df.itertuples(index=False)):
+        key=(str(row.city),str(row.image_name))
+        if key in used:
+            continue
+        used.add(key)
+        path=Path(dataset.find_image(row)).resolve()
+        if not path.is_file():
+            raise FileNotFoundError("Referenced source image missing: "+str(path))
+        try:
+            relative=path.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(
+                "Image referenced outside image_root; refuse to silently omit: "+
+                str(path)) from exc
+        entries.append(("original/satellite_images/"+relative.as_posix(),path))
+        if i and i%20000==0:
+            print(f"[pack] resolved {i} CSV rows; unique physical tiles "
+                  f"{len(entries)}",flush=True)
+    print(f"[pack] source-CSV referenced physical images={len(entries)}",
+          flush=True)
+    return entries
+
+
 def make_entries(args,mode):
     roots={"new":args.new_root,"old":args.old_root}
     if mode=="direct":
@@ -95,15 +133,21 @@ def make_entries(args,mode):
                 break
         entries+=tracked_code(args.new_root)
     else:
-        entries=[
-            ("original/train.csv",args.source_csv),
-            ("original/satellite_images",args.image_root),
-            ("upstream/remoteclip_features",args.old_root/"runs/m3_features"),
-        ]
+        entries=[("original/train.csv",args.source_csv)]
+        if args.raw_images=="all":
+            entries.append(("original/satellite_images",args.image_root))
+        elif args.raw_images=="referenced":
+            entries.extend(referenced_images(args.source_csv,args.image_root))
+        if args.raw_remoteclip=="all":
+            entries.append(("upstream/remoteclip_features",
+                            args.old_root/"runs/m3_features"))
+        elif args.raw_remoteclip=="sqlite":
+            entries.append(("upstream/remoteclip_features/remoteclip_features.sqlite3",
+                            args.old_root/"runs/m3_features/remoteclip_features.sqlite3"))
         missing=[str(src) for _,src in entries if not src.exists()]
         if missing:
             raise FileNotFoundError(
-                "Missing REQUIRED raw input paths:\n"+"\n".join(missing))
+                "Missing raw input paths:\n"+"\n".join(missing))
     # Refuse symlink roots (a symlink stored in tar is not a real backup).
     for arc,src in entries:
         if src.is_symlink():
@@ -189,7 +233,21 @@ def build(args,mode):
           f"{estimated/1024**3:.3f} GiB source bytes",flush=True)
     for arc,src in entries:
         if mode=="raw" or arc.startswith(("cache/","checkpoints/")):
-            print(f"  {arc} <- {src}")
+            if mode=="raw" and arc.startswith("original/satellite_images/"):
+                continue
+            size=(src.stat().st_size if src.is_file()
+                  else int(subprocess.check_output(
+                       ["du","-sk",str(src)],text=True).split()[0])*1024)
+            print(f"  {size/1024**3:9.3f} GiB  {arc} <- {src}")
+    if mode=="raw":
+        images=[src for arc,src in entries
+                if arc.startswith("original/satellite_images/")]
+        if images:
+            image_bytes=sum(f.stat().st_size for f in images)
+            print(f"  {image_bytes/1024**3:9.3f} GiB  "
+                  f"source-CSV referenced images ({len(images)} files)")
+        print(f"  raw selection: images={args.raw_images}, "
+              f"remoteclip={args.raw_remoteclip}",flush=True)
     if args.dry_run:
         return
     args.out_dir.mkdir(parents=True,exist_ok=True)
@@ -235,6 +293,12 @@ def main():
     parser.add_argument("--out-dir",type=Path,default=Path("transfer_archives"))
     parser.add_argument("--mode",choices=("direct","raw","both"),default="both")
     parser.add_argument("--dry-run",action="store_true")
+    parser.add_argument("--raw-images",choices=("referenced","all","none"),
+                        default="referenced",
+                        help="Default only unique physical images referenced by train.csv")
+    parser.add_argument("--raw-remoteclip",choices=("sqlite","all","none"),
+                        default="sqlite",
+                        help="Default only RemoteCLIP SQLite, not entire m3_features directory")
     parser.add_argument("--split-gib",type=int,default=0,
                         help="Split into N-GiB tar parts while streaming; 0 means one .tar")
     args=parser.parse_args()
